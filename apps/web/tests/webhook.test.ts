@@ -10,6 +10,7 @@ import {
   countQueueRows,
   createStrategy,
   deleteStrategy,
+  latestQueuePayload,
   validAlert,
   webhookRequest,
 } from "./_db";
@@ -42,6 +43,45 @@ describe("POST /api/webhook", () => {
     const missing = await POST(webhookRequest(s.id, undefined, validAlert()));
     expect(missing.status).toBe(401);
 
+    expect(await countQueueRows(s.id)).toBe(0);
+  });
+
+  it("secret in body (no header, TradingView-style) returns 202 and is not persisted", async () => {
+    const s = await createStrategy({ active: true });
+    created.push(s.id);
+
+    const res = await POST(
+      webhookRequest(s.id, undefined, { ...validAlert(), secret: s.secret }),
+    );
+
+    expect(res.status).toBe(202);
+    expect(await countQueueRows(s.id)).toBe(1);
+    const stored = await latestQueuePayload(s.id);
+    expect(stored).not.toBeNull();
+    expect(stored).not.toHaveProperty("secret");
+  });
+
+  it("wrong secret in body (no header) returns 401", async () => {
+    const s = await createStrategy({ active: true });
+    created.push(s.id);
+
+    const res = await POST(
+      webhookRequest(s.id, undefined, { ...validAlert(), secret: "not-the-secret" }),
+    );
+
+    expect(res.status).toBe(401);
+    expect(await countQueueRows(s.id)).toBe(0);
+  });
+
+  it("wrong header is not rescued by a correct body secret", async () => {
+    const s = await createStrategy({ active: true });
+    created.push(s.id);
+
+    const res = await POST(
+      webhookRequest(s.id, "not-the-secret", { ...validAlert(), secret: s.secret }),
+    );
+
+    expect(res.status).toBe(401);
     expect(await countQueueRows(s.id)).toBe(0);
   });
 

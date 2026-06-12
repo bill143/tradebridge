@@ -40,6 +40,14 @@ export async function countQueueRows(strategyId: string): Promise<number> {
   return rows[0]?.n ?? 0;
 }
 
+export async function latestQueuePayload(strategyId: string): Promise<Record<string, unknown> | null> {
+  const { rows } = await getPool().query<{ alert_payload: Record<string, unknown> }>(
+    "SELECT alert_payload FROM webhook_queue WHERE strategy_id = $1 ORDER BY created_at DESC LIMIT 1",
+    [strategyId],
+  );
+  return rows[0]?.alert_payload ?? null;
+}
+
 export async function setQueueStatus(strategyId: string, status: WebhookQueueStatus): Promise<void> {
   await getPool().query("UPDATE webhook_queue SET status = $2 WHERE strategy_id = $1", [
     strategyId,

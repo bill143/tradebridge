@@ -1,19 +1,17 @@
 import { verifySecret } from "@tradebridge/shared";
 
 /**
- * Validate the X-Webhook-Secret header against a strategy's stored secret using
- * the timing-safe comparison from the shared package (SPEC §10.3).
- *
- * The comparison logic itself is implemented (it is a non-negotiable security
- * primitive); the surrounding request plumbing — extracting the header, loading
- * the strategy — lands with the webhook handler in Phase 2.
+ * Validate a caller-provided secret (from the X-Webhook-Secret header or the
+ * body's `secret` field — TradingView cannot set custom headers) against a
+ * strategy's stored secret using the timing-safe comparison from the shared
+ * package (SPEC §10.3).
  */
 export function isValidWebhookSecret(
-  providedHeader: string | null | undefined,
+  provided: string | null | undefined,
   storedSecret: string,
 ): boolean {
-  if (!providedHeader) {
+  if (!provided) {
     return false;
   }
-  return verifySecret(providedHeader, storedSecret);
+  return verifySecret(provided, storedSecret);
 }
