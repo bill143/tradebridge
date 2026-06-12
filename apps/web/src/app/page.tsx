@@ -1,16 +1,25 @@
-import type { Position, Strategy } from "@tradebridge/shared";
-import { StrategyList } from "@/components/StrategyList";
+import { headers } from "next/headers";
+import { NewStrategyForm } from "@/components/NewStrategyForm";
 import { PositionsTable } from "@/components/PositionsTable";
+import { StrategyList } from "@/components/StrategyList";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { listPositions } from "@/lib/positions";
+import { listStrategies } from "@/lib/strategies";
+
+// Always reflect current DB state (the dashboard is read-then-mutate).
+export const dynamic = "force-dynamic";
 
 /**
- * Dashboard shell (SPEC §8). Phase 1A scaffold renders the layout with empty
- * data; live data + actions are wired in Phase 4.
+ * Dashboard (SPEC §8). Server component: loads strategies + positions from the
+ * DB and renders the strategy table (with live toggles/secret/limits) and the
+ * paper P&L table. The webhook host is derived from the incoming request.
  */
-export default function DashboardPage(): JSX.Element {
-  // Phase 4 will load these from the database.
-  const strategies: Strategy[] = [];
-  const positions: Position[] = [];
+export default async function DashboardPage(): Promise<JSX.Element> {
+  const [strategies, positions] = await Promise.all([listStrategies(), listPositions()]);
+
+  const headerList = headers();
+  const proto = headerList.get("x-forwarded-proto") ?? "http";
+  const host = `${proto}://${headerList.get("host") ?? "localhost:3000"}`;
 
   return (
     <main className="container mx-auto max-w-5xl space-y-8 py-10">
@@ -25,8 +34,12 @@ export default function DashboardPage(): JSX.Element {
         <CardHeader>
           <CardTitle className="text-xl">Strategies</CardTitle>
         </CardHeader>
-        <CardContent>
-          <StrategyList strategies={strategies} />
+        <CardContent className="space-y-6">
+          <StrategyList strategies={strategies} host={host} />
+          <div className="border-t pt-4">
+            <p className="mb-3 text-sm font-medium">New strategy</p>
+            <NewStrategyForm />
+          </div>
         </CardContent>
       </Card>
 

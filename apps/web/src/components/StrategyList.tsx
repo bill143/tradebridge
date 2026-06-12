@@ -1,21 +1,20 @@
-import * as React from "react";
-
 import type { Strategy } from "@tradebridge/shared";
-import { StrategyToggle } from "@/components/StrategyToggle";
+import { StrategyRow } from "@/components/StrategyRow";
 
 interface StrategyListProps {
   strategies: Strategy[];
+  /** Base URL (proto + host) used to build each strategy's webhook URL. */
+  host: string;
 }
 
 /**
- * Strategy table: name, symbol, active toggle, kill switch (SPEC §8). Scaffold
- * is presentational; row actions are wired in Phase 4.
+ * Strategy table (SPEC §8): name, symbol, active toggle, kill switch, editable
+ * limits, and webhook URL + regenerate-secret. Server component; each row is the
+ * interactive StrategyRow client component.
  */
-export function StrategyList({ strategies }: StrategyListProps): JSX.Element {
+export function StrategyList({ strategies, host }: StrategyListProps): JSX.Element {
   if (strategies.length === 0) {
-    return (
-      <p className="text-sm text-muted-foreground">No strategies yet.</p>
-    );
+    return <p className="text-sm text-muted-foreground">No strategies yet. Add one below.</p>;
   }
 
   return (
@@ -26,18 +25,17 @@ export function StrategyList({ strategies }: StrategyListProps): JSX.Element {
           <th className="py-2 font-medium">Symbol</th>
           <th className="py-2 font-medium">Active</th>
           <th className="py-2 font-medium">Kill switch</th>
+          <th className="py-2 font-medium">Limits</th>
+          <th className="py-2 font-medium">Webhook</th>
         </tr>
       </thead>
       <tbody>
         {strategies.map((s) => (
-          <tr key={s.id} className="border-b">
-            <td className="py-2">{s.name}</td>
-            <td className="py-2 font-mono">{s.symbol}</td>
-            <td className="py-2">
-              <StrategyToggle active={s.active} />
-            </td>
-            <td className="py-2">{s.kill_switch ? "ON" : "off"}</td>
-          </tr>
+          <StrategyRow
+            key={s.id}
+            strategy={s}
+            webhookUrl={`${host}/api/webhook?strategy_id=${s.id}`}
+          />
         ))}
       </tbody>
     </table>
