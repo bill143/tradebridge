@@ -1,0 +1,22 @@
+{
+  "name": "tradebridge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TRADEBRIDGE — webhook trade-execution bridge (Phase 1A)",
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "db:migrate": "pnpm --filter @tradebridge/db migrate"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.0",
+    "typescript": "^5.4.5"
+  },
+  "packageManager": "pnpm@10.29.2",
+  "engines": {
+    "node": ">=18"
+  }
+}
