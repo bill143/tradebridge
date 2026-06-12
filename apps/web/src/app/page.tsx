@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { NewStrategyForm } from "@/components/NewStrategyForm";
 import { PositionsTable } from "@/components/PositionsTable";
 import { StrategyList } from "@/components/StrategyList";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { listPositions } from "@/lib/positions";
 import { listStrategies } from "@/lib/strategies";
 
@@ -32,7 +32,11 @@ export default async function DashboardPage(): Promise<JSX.Element> {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">Strategies</CardTitle>
+          <CardTitle className="text-xl">Connected Strategies</CardTitle>
+          <CardDescription>
+            Each row receives alerts from one TradingView strategy and applies risk limits
+            before paper execution.
+          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           <StrategyList strategies={strategies} host={host} />
