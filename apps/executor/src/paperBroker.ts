@@ -30,15 +30,27 @@ export async function fillOrder(
   }
   const signedQty = alert.action === "buy" ? alert.quantity : -alert.quantity;
 
-  const existing = await client.query<PositionRow>(
+  // Ensure exactly one position row exists for (strategy, symbol), then lock it.
+  // The seed INSERT ... ON CONFLICT DO NOTHING is safe under the
+  // UNIQUE(strategy_id, symbol) constraint (migration 0002) even when fills race
+  // across transactions: the loser no-ops and then reads the winner's row under
+  // FOR UPDATE, so quantities merge instead of duplicating or erroring.
+  await client.query(
+    `INSERT INTO positions (strategy_id, symbol, quantity, avg_entry_price, realized_pnl)
+     VALUES ($1, $2, 0, 0, 0)
+     ON CONFLICT (strategy_id, symbol) DO NOTHING`,
+    [strategy.id, symbol],
+  );
+  const locked = await client.query<PositionRow>(
     "SELECT id, quantity, avg_entry_price, realized_pnl FROM positions WHERE strategy_id = $1 AND symbol = $2 FOR UPDATE",
     [strategy.id, symbol],
   );
-  const current = existing.rows[0] ?? null;
+  const current = locked.rows[0];
+  if (!current) throw new Error("position row missing after upsert seed");
 
-  const curQty = current ? current.quantity : 0;
-  const curAvg = current ? current.avg_entry_price : 0;
-  const curRealized = current ? current.realized_pnl : 0;
+  const curQty = current.quantity;
+  const curAvg = current.avg_entry_price;
+  const curRealized = current.realized_pnl;
 
   let newQty: number;
   let newAvg: number;
@@ -72,27 +84,13 @@ export async function fillOrder(
 
   const newRealizedTotal = curRealized + (tradeRealized ?? 0);
 
-  let positionId: string;
-  if (current) {
-    const updated = await client.query<{ id: string }>(
-      `UPDATE positions
-          SET quantity = $2, avg_entry_price = $3, realized_pnl = $4, updated_at = now()
-        WHERE id = $1
-        RETURNING id`,
-      [current.id, newQty, newAvg, newRealizedTotal],
-    );
-    positionId = updated.rows[0]?.id ?? current.id;
-  } else {
-    const inserted = await client.query<{ id: string }>(
-      `INSERT INTO positions (strategy_id, symbol, quantity, avg_entry_price, realized_pnl)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING id`,
-      [strategy.id, symbol, newQty, newAvg, newRealizedTotal],
-    );
-    const id = inserted.rows[0]?.id;
-    if (!id) throw new Error("failed to insert position");
-    positionId = id;
-  }
+  await client.query(
+    `UPDATE positions
+        SET quantity = $2, avg_entry_price = $3, realized_pnl = $4, updated_at = now()
+      WHERE id = $1`,
+    [current.id, newQty, newAvg, newRealizedTotal],
+  );
+  const positionId = current.id;
 
   const trade = await client.query<{ id: string }>(
     `INSERT INTO trades (strategy_id, position_id, symbol, side, quantity, price, realized_pnl)
