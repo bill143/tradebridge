@@ -286,3 +286,56 @@ The following must NOT be built in Phase 1A:
 
 - If Claude Code errors or stalls during implementation, stop immediately, capture the full error output, and report it to Bill. Do not workaround or improvise.
 - All service errors must be logged but never expose stack traces or secrets in HTTP responses.
+
+## 15. Execution Safety — Real-Broker Prerequisite
+
+Execution must be **exactly-once** even across process crashes: an accepted alert must
+result in exactly one fill, never zero, never two.
+
+### Why Phase 1A (paper broker) is already safe
+
+The Phase 1A executor processes each alert in a **single database transaction** (see §10.1):
+it sets `status = 'processing'`, runs the paper broker (`fillOrder`), and writes the terminal
+`status` — all in one transaction, committed atomically. The paper broker writes the trade and
+position **in that same transaction**, so the fill and the status change are inseparable:
+
+- If the transaction commits, the row is `filled` (or `rejected`) and the fill is recorded.
+- If the process crashes or the transaction is interrupted at any point, the `processing` write
+  **and** the fill both roll back, and the row reverts to its last committed state, `pending`,
+  for a clean re-claim.
+
+Consequently a committed `processing` row cannot occur, no fill can be "orphaned," and no
+recovery sweep is needed. **Do not add a stale-`processing` recovery sweep to the paper-broker
+design** — it would be dead code (it can never match a row).
+
+### Why a real broker breaks this — and what is mandatory before adding one
+
+A real broker is an **external network call** that **cannot** live inside the database
+transaction. That breaks the atomicity above. With the single-transaction model, this sequence
+is possible:
+
+1. The executor calls the broker; the broker **accepts and places a real order**.
+2. The process crashes **before** `COMMIT`.
+3. The transaction rolls back → the row reverts to `pending`.
+4. Another executor cycle re-claims the row and **places a second real order** — a double-fill
+   of real money.
+
+Therefore, **before integrating any real broker (Alpaca, Tradovate, IBKR, etc.; see §12), the
+executor MUST first be refactored to a two-phase, fenced model:**
+
+1. **Claim transaction:** `SELECT … FOR UPDATE SKIP LOCKED`, set `status = 'processing'`,
+   `COMMIT`. (`processing` becomes a real, observable, recoverable state; §10.1's
+   no-double-claim guarantee still holds because only `pending` rows are claimable.)
+2. **Fill transaction (separate):** run risk checks and call the broker, then commit the
+   terminal status **guarded by a fencing token**:
+   `UPDATE webhook_queue SET status = 'filled' WHERE id = $1 AND status = 'processing' AND recovery_count = $claimed`.
+   If 0 rows match (a recovery sweep already re-queued the row and another worker took it), the
+   fill transaction MUST roll back rather than commit a duplicate.
+3. **Stale-`processing` recovery sweep:** rows in `processing` past a configurable timeout
+   (`PROCESSING_TIMEOUT_MS`, default 5 min) are reset to `pending` with `recovery_count`
+   incremented; after a small cap (e.g. 3) the row is marked `failed` with a clear
+   `error_message` instead of re-queued. A migration adds the `recovery_count` column.
+
+In this model a stale `processing` row provably has **no committed fill** (the fill lives in a
+later, separate transaction that rolled back), so re-queueing cannot double-fill. This two-phase
++ fencing refactor is a **hard prerequisite** for real-broker work and must not be skipped.
