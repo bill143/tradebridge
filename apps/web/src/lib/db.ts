@@ -17,3 +17,11 @@ export function getPool(): Pool {
   }
   return globalForDb.__tradebridgePool;
 }
+
+/** Close and clear the cached pool. Used by tests to release connections. */
+export async function closePool(): Promise<void> {
+  if (globalForDb.__tradebridgePool) {
+    await globalForDb.__tradebridgePool.end();
+    globalForDb.__tradebridgePool = undefined;
+  }
+}
