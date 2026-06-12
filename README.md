@@ -38,6 +38,11 @@ DATABASE_URL=postgresql://postgres:<password>@localhost:5433/tradebridge
 EXECUTOR_POLL_INTERVAL_MS=1000
 ```
 
+The web app, executor, and migration runner all load this root `.env`
+automatically (via Node's built-in `process.loadEnvFile`) — nothing needs to be
+set in the shell. Variables already present in the environment are never
+overridden, so CI/production values still win.
+
 ## Database
 
 1. Create the database (any client; `psql` is **not** required):

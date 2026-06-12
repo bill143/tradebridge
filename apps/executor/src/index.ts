@@ -5,8 +5,21 @@
  * queue consumer (pollOnce) is a no-op until Phase 3, so running this today just
  * idles without touching the database.
  */
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { closePool, getPool } from "./db";
 import { pollOnce } from "./queue";
+
+// Load the repo-root .env (same approach as packages/db migrate.ts) so a manual
+// run needs no pre-set environment. process.loadEnvFile is built in on Node >=
+// 20.12 and never overrides variables already set (CI/production still win);
+// on older runtimes we silently skip. Works from src/ (tsx) and dist/ (tsc)
+// alike — both sit three levels below the repo root.
+const ROOT_ENV = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", ".env");
+if (typeof process.loadEnvFile === "function" && existsSync(ROOT_ENV)) {
+  process.loadEnvFile(ROOT_ENV);
+}
 
 const POLL_INTERVAL_MS = Number(process.env.EXECUTOR_POLL_INTERVAL_MS ?? "1000");
 
